@@ -323,7 +323,7 @@ const SITE=/*SITE*/{"p":{},"hero":null}/*END*/;
 for(const [k,o] of Object.entries(SITE.p||{})){const p=PRODUCTS.find(x=>x.id==k);if(p)Object.assign(p,o);else PRODUCTS.push(Object.assign(P(+k,"New product","custom",0,"PLA","🎁",""),o))}
 if(SITE.hero)document.querySelector("#heroP").textContent=SITE.hero;
 /* Paste your Google Apps Script web app link between the quotes to turn on the owner editor and saved changes */
-const API="https://layerthefavorite-source.github.io/Layerthefavorite/#custom";
+const API="https://script.google.com/macros/s/AKfycbwLIsKFVgI7D6lATDCwY06NY6ElhReJIdNxNU343zCuKPcS0YpKorVs24_LL46fcrMW6Q/exec";
 async function loadRemote(){if(!API)return;try{const j=await(await fetch(API+"?v="+Date.now())).json();
  for(const [k,o] of Object.entries(j.p||{})){const p=PRODUCTS.find(x=>x.id==k);if(p)Object.assign(p,o);else PRODUCTS.push(Object.assign(P(+k,"New product","custom",0,"PLA","🎁",""),o))}
  SITE.p=j.p||{};SITE.hero=j.hero||null;
