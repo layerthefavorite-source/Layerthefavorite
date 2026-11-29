@@ -431,23 +431,22 @@ $("#bagBody").addEventListener("submit",e=>{
  const body="Name: "+order.customer.name+"\nContact: "+order.customer.contact+"\n\nItems:\n"+lines.join("\n")+"\n\nNotes: "+(order.customer.notes||"-");
  state.bag=[];updateBag();
  $("#bagBody").innerHTML='<div class="ok" id="oBox"></div>';
- deliver($("#oBox"),"Order inquiry from "+order.customer.name,body,"We will reply with confirmation and a final price before anything is printed.");
+ deliver($("#oBox"),"Order inquiry from "+order.customer.name,body,"Thanks! Your inquiry has been submitted. I will follow up using the contact information you provided.");
 });
 updateBag();
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeBag()});
 
-/* Request delivery: opens a pre-filled email to the shop. To use a form service later, put its URL in FORM_ENDPOINT. */
-const MAIL="layerthefavorite@gmail.com",FORM_ENDPOINT="";
+/* Request delivery: submit directly to the Apps Script email handler. */
 async function deliver(box,subject,body,intro){
  box.style.display="block";box.textContent="";
- const p=document.createElement("p");p.style.margin="0 0 10px";box.append(p);
- if(FORM_ENDPOINT){try{const r=await fetch(FORM_ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({subject,message:body})});if(r.ok){p.textContent="Thank you! Your request was sent. "+intro;return}}catch(x){try{await fetch(FORM_ENDPOINT,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain"},body:JSON.stringify({subject,message:body})});p.textContent="Thank you! Your request was sent. "+intro;return}catch(y){}}}
- p.textContent="Almost done! Tap the button to open an email to Layer the Favorite, then press Send. "+intro;
- const a=document.createElement("a");a.className="btn dark";a.target="_blank";a.rel="noopener";a.href="mailto:"+MAIL+"?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(body);a.textContent="Open email to send";
- const c=document.createElement("button");c.type="button";c.className="btn alt";c.style.cssText="margin-left:8px;color:#00201f;border-color:#00201f";c.textContent="Copy request";
- c.onclick=async()=>{try{await navigator.clipboard.writeText("To: "+MAIL+"\nSubject: "+subject+"\n\n"+body);c.textContent="Copied!"}catch(x){c.textContent="Copy failed"}};
- const s=document.createElement("p");s.style.cssText="margin:10px 0 0;font-weight:400;font-size:14px";s.textContent="No email app? Copy the request and send it to "+MAIL+".";
- box.append(a,c,s);box.scrollIntoView({block:"center"});
+ const p=document.createElement("p");p.style.margin="0";box.append(p);
+ try{
+  await fetch(API,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain"},body:JSON.stringify({subject,message:body})});
+  p.textContent=intro;
+ }catch(error){
+  p.textContent="Sorry, your request could not be submitted right now. Please try again or message Layer the Favorite on Facebook.";
+ }
+ box.scrollIntoView({block:"center"});
 }
 /* Custom request form */
 $("#cf").onsubmit=e=>{
@@ -456,7 +455,7 @@ $("#cf").onsubmit=e=>{
  if(+d.get("qty")<1){err.textContent="Quantity must be at least 1.";return}
  err.textContent="";
  const L=[["Name","name"],["Preferred contact method","pref"],["Email or phone","contact"],["Item or idea","item"],["Quantity","qty"],["Approximate size","size"],["Preferred colors","colors"],["Needed by","date"],["Budget","budget"],["Notes","notes"]];
- deliver($("#cok"),"Custom request: "+d.get("item"),L.map(([k,n])=>k+": "+(d.get(n)||"-")).join("\n"),"Custom requests are quoted before anything is printed.");
+ deliver($("#cok"),"Custom request: "+d.get("item"),L.map(([k,n])=>k+": "+(d.get(n)||"-")).join("\n"),"Thanks! Your custom request has been submitted. I will follow up using the contact information you provided.");
  e.target.reset();
 };
 </script>
