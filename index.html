@@ -160,6 +160,24 @@ footer a{color:#087d79!important}
 .x{background:#eee6f4;color:#352641}
 .ed .chip[aria-pressed="true"]{background:#6021c5;color:white}
 @media(max-width:600px){.hero .wrap{padding-top:36px;padding-bottom:36px}.hero h1{font-size:clamp(42px,10vw,64px)}}
+
+/* Modern alternative: dark framing, light shopping surfaces. */
+:root{--bg:#faf8fc;--hdr:#17131d}
+header{background:var(--hdr);border-bottom:2px solid #ff2d95}
+header nav a,header .mnav a{color:#fff}
+header nav a:hover{background:#393041}
+header .logo{color:#36d6cf}header .logo b{color:#ff65b2}
+.hero::before{background:linear-gradient(115deg,#faf8fc 0%,#f3eaf8 70%,#e6f6f4 100%)}
+.hero{border-bottom:1px solid #e8e0eb}
+.hero h1 span:nth-child(1){color:#b91b69}
+.hero h1 span:nth-child(2){color:#17131d}
+.btn,.bagbtn{background:#17131d;color:white}
+.btn:hover{background:#39264b}
+.btn.alt{color:#6021c5;border-color:#6021c5}
+.bagbtn{background:#b91b69}
+footer{background:#17131d;color:#e8dfee;border-top:3px solid #7b2ff7}
+footer a{color:#55d9d0!important}
+.feat-sec{background:#f1ebf7}
 </style>
 </head>
 <body>
