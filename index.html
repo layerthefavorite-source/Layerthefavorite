@@ -423,40 +423,41 @@ function openBag(){$("#drawer").classList.add("open");$("#scrim").classList.add(
 function closeBag(){$("#drawer").classList.remove("open");$("#scrim").classList.remove("open")}
 $("#bagBtn").onclick=openBag;$("#closeBag").onclick=closeBag;$("#scrim").onclick=closeBag;
 $("#bagBody").onclick=e=>{const r=e.target.closest("[data-rm]");if(r){state.bag.splice(+r.dataset.rm,1);updateBag()}};
-$("#bagBody").addEventListener("submit",e=>{
- e.preventDefault();const f=e.target,d=new FormData(f);
- if(!d.get("name").trim()||!d.get("contact").trim()){$("#oerr").textContent="Enter your name and an email or phone number.";return}
- const order={customer:Object.fromEntries(d),items:state.bag.map(i=>({id:i.p.id,name:i.p.name,color:i.color,qty:i.qty}))};
- const lines=state.bag.map(i=>`${i.qty} x ${i.p.name} (${i.color}) - ${money(i.qty*i.p.price)}`);
- const body="Name: "+order.customer.name+"\nContact: "+order.customer.contact+"\n\nItems:\n"+lines.join("\n")+"\n\nNotes: "+(order.customer.notes||"-");
- state.bag=[];updateBag();
- $("#bagBody").innerHTML='<div class="ok" id="oBox"></div>';
- deliver($("#oBox"),"Order inquiry from "+order.customer.name,body,"Thanks! Your inquiry has been submitted. I will follow up using the contact information you provided.");
+const pendingRequests=new WeakMap();
+async function deliver(form,kind,fields,subject,message,box){
+ const signature=JSON.stringify({kind,fields});
+ let pending=pendingRequests.get(form);
+ if(!pending||pending.signature!==signature){pending={signature,id:crypto.randomUUID()};pendingRequests.set(form,pending)}
+ const button=form.querySelector('button[type="submit"]');
+ if(button.disabled)return false;
+ button.disabled=true;box.style.display="block";box.textContent="Sending your inquiry…";
+ try{
+ const response=await fetch(API,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({kind,fields,subject,message,requestId:pending.id})});
+ const result=await response.json();
+ if(!response.ok||result.ok!==true||!result.formRow)throw Error("Unconfirmed");
+ pendingRequests.delete(form);
+ box.textContent="Thanks! Your inquiry has been saved. I will follow up using your contact information.";
+ return true;
+ }catch(error){box.textContent="Your inquiry could not be confirmed. Your details are still here. Please retry or message Layer the Favorite on Facebook.";return false}
+ finally{button.disabled=false}
+}
+$("#bagBody").addEventListener("submit",async e=>{
+ e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f)),box=$("#oerr");
+ if(!d.name.trim()||!d.contact.trim()||!state.bag.length){box.textContent="Enter your name and contact information and add an item.";return}
+ const items=state.bag.map(i=>({id:i.p.id,name:i.p.name,color:i.color,qty:i.qty,estimatedUnitPrice:i.p.price}));
+ const lines=items.map(i=>i.qty+" x "+i.name+" ("+i.color+") - "+money(i.qty*i.estimatedUnitPrice));
+ const fields={...d,item:lines.join("\n"),qty:items.reduce((n,i)=>n+i.qty,0),colors:items.map(i=>i.color).join(", "),budget:money(items.reduce((n,i)=>n+i.qty*i.estimatedUnitPrice,0)),items};
+ const body="Name: "+d.name+"\nContact: "+d.contact+"\n\nItems:\n"+fields.item+"\n\nNotes: "+(d.notes||"-");
+ if(await deliver(f,"order_inquiry",fields,"Order inquiry from "+d.name,body,box)){state.bag=[];updateBag();$("#bagBody").textContent="Thanks! Your inquiry has been saved. I will follow up using your contact information."}
 });
 updateBag();
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeBag()});
-
-/* Request delivery: submit directly to the Apps Script email handler. */
-async function deliver(box,subject,body,intro){
- box.style.display="block";box.textContent="";
- const p=document.createElement("p");p.style.margin="0";box.append(p);
- try{
-  await fetch(API,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain"},body:JSON.stringify({subject,message:body})});
-  p.textContent=intro;
- }catch(error){
-  p.textContent="Sorry, your request could not be submitted right now. Please try again or message Layer the Favorite on Facebook.";
- }
- box.scrollIntoView({block:"center"});
-}
-/* Custom request form */
-$("#cf").onsubmit=e=>{
- e.preventDefault();const d=new FormData(e.target),err=$("#cerr");
- if(!d.get("name").trim()||!d.get("contact").trim()||!d.get("item").trim()){err.textContent="Please fill in your name, contact info and the item or idea.";return}
- if(+d.get("qty")<1){err.textContent="Quantity must be at least 1.";return}
+$("#cf").onsubmit=async e=>{
+ e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f)),err=$("#cerr");
+ if(!d.name.trim()||!d.contact.trim()||!d.item.trim()||!Number.isInteger(+d.qty)||+d.qty<1){err.textContent="Please enter your name, contact, item and a valid quantity.";return}
  err.textContent="";
- const L=[["Name","name"],["Preferred contact method","pref"],["Email or phone","contact"],["Item or idea","item"],["Quantity","qty"],["Approximate size","size"],["Preferred colors","colors"],["Needed by","date"],["Budget","budget"],["Notes","notes"]];
- deliver($("#cok"),"Custom request: "+d.get("item"),L.map(([k,n])=>k+": "+(d.get(n)||"-")).join("\n"),"Thanks! Your custom request has been submitted. I will follow up using the contact information you provided.");
- e.target.reset();
+ const body=Object.entries(d).map(([k,v])=>k+": "+v).join("\n");
+ if(await deliver(f,"custom_request",d,"Custom request: "+d.item,body,$("#cok")))f.reset();
 };
 </script>
 </body>
