@@ -128,6 +128,56 @@ dialog::backdrop{background:rgba(10,6,16,.7)}
 .ed .pl button{display:block;width:100%;text-align:left;margin-bottom:6px;border-radius:10px;white-space:normal}
 .eth{display:flex;flex-wrap:wrap;gap:10px}.eth div{position:relative}.eth img{width:78px;height:78px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
 .eth button{position:absolute;top:-7px;right:-7px;width:24px;height:24px;border-radius:50%;border:0;background:#000;color:#fff;cursor:pointer}.eth .mk{right:auto;left:-7px;background:var(--pink)}
+
+/* Light boutique theme — preserve original brand artwork and product photos. */
+:root{--bg:#fcfaf8;--hdr:#fff;--ink:#24202c;--mute:#62596c;--line:#e8e0eb;--card:#fff}
+body{background:var(--bg);color:var(--ink)}
+header{border-bottom:1px solid var(--line);border-image:none;box-shadow:0 3px 16px rgba(48,30,65,.05)}
+.logo{color:#087d79}.logo b{color:#c81770}
+.hero{background:#f7effa;color:var(--ink)}
+.hero::before{background:linear-gradient(115deg,#fff0f6 0%,#f5efff 60%,#e5f8f5 100%)}
+.hero .wrap{padding-top:64px;padding-bottom:64px}
+.hero h1{font:800 clamp(46px,8vw,88px)/1.04 var(--d);letter-spacing:-.055em;transform:none}
+.hero h1 span:nth-child(1){color:#c81770;text-shadow:none}
+.hero h1 span:nth-child(2){color:#087d79;padding-left:0;text-shadow:none}
+.hero p{color:#51465e}
+.herologo{box-shadow:0 12px 35px #49265a20;transform:none}
+.btn,.bagbtn{background:#a92572;color:white}
+.btn:hover{background:#8d1d60}
+.btn.alt{border-color:#7b2ff7;color:#6021c5;background:transparent}
+.btn.dark{background:#6021c5;color:white}
+.bagbtn span{background:#ffffff;color:#a92572}
+.feat-sec{background:#f4eefb;color:var(--ink)}
+.tools input,.tools select{background:#fff;color:var(--ink);border-color:var(--line)}
+.chip{background:#fff;color:var(--ink)}
+.chip[aria-pressed="true"]{background:#6021c5;color:#fff}
+.card{box-shadow:0 4px 18px #3623440a;border-radius:18px}
+.card:hover{box-shadow:0 10px 28px #36234415}
+.tag.feat{background:#a92572;color:white}
+footer{background:#f1ebf5;color:#51465e;border-top:1px solid var(--line)}
+footer a{color:#087d79!important}
+.drawer{border-left:1px solid var(--line)}
+.x{background:#eee6f4;color:#352641}
+.ed .chip[aria-pressed="true"]{background:#6021c5;color:white}
+@media(max-width:600px){.hero .wrap{padding-top:36px;padding-bottom:36px}.hero h1{font-size:clamp(42px,10vw,64px)}}
+
+/* Modern alternative: dark framing, light shopping surfaces. */
+:root{--bg:#faf8fc;--hdr:#17131d}
+header{background:var(--hdr);border-bottom:2px solid #ff2d95}
+header nav a,header .mnav a{color:#fff}
+header nav a:hover{background:#393041}
+header .logo{color:#36d6cf}header .logo b{color:#ff65b2}
+.hero::before{background:linear-gradient(115deg,#faf8fc 0%,#f3eaf8 70%,#e6f6f4 100%)}
+.hero{border-bottom:1px solid #e8e0eb}
+.hero h1 span:nth-child(1){color:#b91b69}
+.hero h1 span:nth-child(2){color:#17131d}
+.btn,.bagbtn{background:#17131d;color:white}
+.btn:hover{background:#39264b}
+.btn.alt{color:#6021c5;border-color:#6021c5}
+.bagbtn{background:#b91b69}
+footer{background:#17131d;color:#e8dfee;border-top:3px solid #7b2ff7}
+footer a{color:#55d9d0!important}
+.feat-sec{background:#f1ebf7}
 </style>
 </head>
 <body>
@@ -423,40 +473,41 @@ function openBag(){$("#drawer").classList.add("open");$("#scrim").classList.add(
 function closeBag(){$("#drawer").classList.remove("open");$("#scrim").classList.remove("open")}
 $("#bagBtn").onclick=openBag;$("#closeBag").onclick=closeBag;$("#scrim").onclick=closeBag;
 $("#bagBody").onclick=e=>{const r=e.target.closest("[data-rm]");if(r){state.bag.splice(+r.dataset.rm,1);updateBag()}};
-$("#bagBody").addEventListener("submit",e=>{
- e.preventDefault();const f=e.target,d=new FormData(f);
- if(!d.get("name").trim()||!d.get("contact").trim()){$("#oerr").textContent="Enter your name and an email or phone number.";return}
- const order={customer:Object.fromEntries(d),items:state.bag.map(i=>({id:i.p.id,name:i.p.name,color:i.color,qty:i.qty}))};
- const lines=state.bag.map(i=>`${i.qty} x ${i.p.name} (${i.color}) - ${money(i.qty*i.p.price)}`);
- const body="Name: "+order.customer.name+"\nContact: "+order.customer.contact+"\n\nItems:\n"+lines.join("\n")+"\n\nNotes: "+(order.customer.notes||"-");
- state.bag=[];updateBag();
- $("#bagBody").innerHTML='<div class="ok" id="oBox"></div>';
- deliver($("#oBox"),"Order inquiry from "+order.customer.name,body,"Thanks! Your inquiry has been submitted. I will follow up using the contact information you provided.");
+const pendingRequests=new WeakMap();
+async function deliver(form,kind,fields,subject,message,box){
+ const signature=JSON.stringify({kind,fields});
+ let pending=pendingRequests.get(form);
+ if(!pending||pending.signature!==signature){pending={signature,id:crypto.randomUUID()};pendingRequests.set(form,pending)}
+ const button=form.querySelector('button[type="submit"]');
+ if(button.disabled)return false;
+ button.disabled=true;box.style.display="block";box.textContent="Sending your inquiry…";
+ try{
+ const response=await fetch(API,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({kind,fields,subject,message,requestId:pending.id})});
+ const result=await response.json();
+ if(!response.ok||result.ok!==true||!result.formRow)throw Error("Unconfirmed");
+ pendingRequests.delete(form);
+ box.textContent="Thanks! Your inquiry has been saved. I will follow up using your contact information.";
+ return true;
+ }catch(error){box.textContent="Your inquiry could not be confirmed. Your details are still here. Please retry or message Layer the Favorite on Facebook.";return false}
+ finally{button.disabled=false}
+}
+$("#bagBody").addEventListener("submit",async e=>{
+ e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f)),box=$("#oerr");
+ if(!d.name.trim()||!d.contact.trim()||!state.bag.length){box.textContent="Enter your name and contact information and add an item.";return}
+ const items=state.bag.map(i=>({id:i.p.id,name:i.p.name,color:i.color,qty:i.qty,estimatedUnitPrice:i.p.price}));
+ const lines=items.map(i=>i.qty+" x "+i.name+" ("+i.color+") - "+money(i.qty*i.estimatedUnitPrice));
+ const fields={...d,item:lines.join("\n"),qty:items.reduce((n,i)=>n+i.qty,0),colors:items.map(i=>i.color).join(", "),budget:money(items.reduce((n,i)=>n+i.qty*i.estimatedUnitPrice,0)),items};
+ const body="Name: "+d.name+"\nContact: "+d.contact+"\n\nItems:\n"+fields.item+"\n\nNotes: "+(d.notes||"-");
+ if(await deliver(f,"order_inquiry",fields,"Order inquiry from "+d.name,body,box)){state.bag=[];updateBag();$("#bagBody").textContent="Thanks! Your inquiry has been saved. I will follow up using your contact information."}
 });
 updateBag();
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeBag()});
-
-/* Request delivery: submit directly to the Apps Script email handler. */
-async function deliver(box,subject,body,intro){
- box.style.display="block";box.textContent="";
- const p=document.createElement("p");p.style.margin="0";box.append(p);
- try{
-  await fetch(API,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain"},body:JSON.stringify({subject,message:body})});
-  p.textContent=intro;
- }catch(error){
-  p.textContent="Sorry, your request could not be submitted right now. Please try again or message Layer the Favorite on Facebook.";
- }
- box.scrollIntoView({block:"center"});
-}
-/* Custom request form */
-$("#cf").onsubmit=e=>{
- e.preventDefault();const d=new FormData(e.target),err=$("#cerr");
- if(!d.get("name").trim()||!d.get("contact").trim()||!d.get("item").trim()){err.textContent="Please fill in your name, contact info and the item or idea.";return}
- if(+d.get("qty")<1){err.textContent="Quantity must be at least 1.";return}
+$("#cf").onsubmit=async e=>{
+ e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f)),err=$("#cerr");
+ if(!d.name.trim()||!d.contact.trim()||!d.item.trim()||!Number.isInteger(+d.qty)||+d.qty<1){err.textContent="Please enter your name, contact, item and a valid quantity.";return}
  err.textContent="";
- const L=[["Name","name"],["Preferred contact method","pref"],["Email or phone","contact"],["Item or idea","item"],["Quantity","qty"],["Approximate size","size"],["Preferred colors","colors"],["Needed by","date"],["Budget","budget"],["Notes","notes"]];
- deliver($("#cok"),"Custom request: "+d.get("item"),L.map(([k,n])=>k+": "+(d.get(n)||"-")).join("\n"),"Thanks! Your custom request has been submitted. I will follow up using the contact information you provided.");
- e.target.reset();
+ const body=Object.entries(d).map(([k,v])=>k+": "+v).join("\n");
+ if(await deliver(f,"custom_request",d,"Custom request: "+d.item,body,$("#cok")))f.reset();
 };
 </script>
 </body>
