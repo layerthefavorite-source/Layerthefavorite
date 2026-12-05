@@ -128,6 +128,38 @@ dialog::backdrop{background:rgba(10,6,16,.7)}
 .ed .pl button{display:block;width:100%;text-align:left;margin-bottom:6px;border-radius:10px;white-space:normal}
 .eth{display:flex;flex-wrap:wrap;gap:10px}.eth div{position:relative}.eth img{width:78px;height:78px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
 .eth button{position:absolute;top:-7px;right:-7px;width:24px;height:24px;border-radius:50%;border:0;background:#000;color:#fff;cursor:pointer}.eth .mk{right:auto;left:-7px;background:var(--pink)}
+
+/* Light boutique theme — preserve original brand artwork and product photos. */
+:root{--bg:#fcfaf8;--hdr:#fff;--ink:#24202c;--mute:#62596c;--line:#e8e0eb;--card:#fff}
+body{background:var(--bg);color:var(--ink)}
+header{border-bottom:1px solid var(--line);border-image:none;box-shadow:0 3px 16px rgba(48,30,65,.05)}
+.logo{color:#087d79}.logo b{color:#c81770}
+.hero{background:#f7effa;color:var(--ink)}
+.hero::before{background:linear-gradient(115deg,#fff0f6 0%,#f5efff 60%,#e5f8f5 100%)}
+.hero .wrap{padding-top:64px;padding-bottom:64px}
+.hero h1{font:800 clamp(46px,8vw,88px)/1.04 var(--d);letter-spacing:-.055em;transform:none}
+.hero h1 span:nth-child(1){color:#c81770;text-shadow:none}
+.hero h1 span:nth-child(2){color:#087d79;padding-left:0;text-shadow:none}
+.hero p{color:#51465e}
+.herologo{box-shadow:0 12px 35px #49265a20;transform:none}
+.btn,.bagbtn{background:#a92572;color:white}
+.btn:hover{background:#8d1d60}
+.btn.alt{border-color:#7b2ff7;color:#6021c5;background:transparent}
+.btn.dark{background:#6021c5;color:white}
+.bagbtn span{background:#ffffff;color:#a92572}
+.feat-sec{background:#f4eefb;color:var(--ink)}
+.tools input,.tools select{background:#fff;color:var(--ink);border-color:var(--line)}
+.chip{background:#fff;color:var(--ink)}
+.chip[aria-pressed="true"]{background:#6021c5;color:#fff}
+.card{box-shadow:0 4px 18px #3623440a;border-radius:18px}
+.card:hover{box-shadow:0 10px 28px #36234415}
+.tag.feat{background:#a92572;color:white}
+footer{background:#f1ebf5;color:#51465e;border-top:1px solid var(--line)}
+footer a{color:#087d79!important}
+.drawer{border-left:1px solid var(--line)}
+.x{background:#eee6f4;color:#352641}
+.ed .chip[aria-pressed="true"]{background:#6021c5;color:white}
+@media(max-width:600px){.hero .wrap{padding-top:36px;padding-bottom:36px}.hero h1{font-size:clamp(42px,10vw,64px)}}
 </style>
 </head>
 <body>
