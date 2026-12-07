@@ -203,7 +203,7 @@ footer a{color:#55d9d0!important}
 </div></section>
 
 <section id="shop"><div class="wrap">
- <h2>Shop by category</h2><p class="sub">Every item is 3D-printed to order. Sample prices are placeholders.</p>
+ <h2>Shop by category</h2><p class="sub">Every item is 3D-printed to order. I’ll confirm pricing and availability before printing.</p>
  <div class="tools">
   <input id="q" type="search" placeholder="Search products" aria-label="Search products">
   <select id="sort" aria-label="Sort products"><option value="feat">Featured first</option><option value="lo">Price: low to high</option><option value="hi">Price: high to low</option><option value="az">Name: A to Z</option></select>
@@ -213,7 +213,7 @@ footer a{color:#55d9d0!important}
 </div></section>
 
 <section id="custom"><div class="wrap">
- <h2>Custom requests</h2><p class="sub">Have a character, logo, part or idea? Tell us about it.</p>
+ <h2>Custom requests</h2><p class="sub">Have an idea for a custom 3D print? Tell me what you have in mind.</p>
  <div class="panel">
   <p class="note">Have a question or an idea? Send the details below, or message Layer the Favorite on Facebook.</p>
   <form class="f" id="cf" novalidate style="margin-top:14px">
@@ -371,16 +371,54 @@ const PHOTOS={5:["spider"],9:["snowman"],10:["tree"],11:["angel"],12:["lights"],
 PRODUCTS.forEach(p=>{p.images=(PHOTOS[p.id]||[]).map(k=>IMG[k])});
 const MANAGER_BASE=JSON.parse(JSON.stringify(PRODUCTS));
 const SITE=/*SITE*/{"p":{},"hero":null}/*END*/;
-for(const [k,o] of Object.entries(SITE.p||{})){const p=PRODUCTS.find(x=>x.id==k);if(p)Object.assign(p,o);else PRODUCTS.push(Object.assign(P(+k,"New product","custom",0,"PLA","🎁",""),o))}
-if(SITE.hero)document.querySelector("#heroP").textContent=SITE.hero;
+// Public browsing waits for the current remote catalog. The embedded baseline is compatibility data only.
 /* Paste your Google Apps Script web app link between the quotes to turn on the owner editor and saved changes */
-const API="https://script.google.com/macros/s/AKfycbwLIsKFVgI7D6lATDCwY06NY6ElhReJIdNxNU343zCuKPcS0YpKorVs24_LL46fcrMW6Q/exec";
-async function loadRemote(){if(!API)return;try{const j=await(await fetch(API+"?v="+Date.now())).json();
- for(const [k,o] of Object.entries(j.p||{})){const p=PRODUCTS.find(x=>x.id==k);if(p)Object.assign(p,o);else PRODUCTS.push(Object.assign(P(+k,"New product","custom",0,"PLA","🎁",""),o))}
- SITE.p=j.p||{};SITE.hero=j.hero||null;
- if(j.hero)document.querySelector("#heroP").textContent=j.hero;
- document.querySelector("#featGrid").innerHTML=PRODUCTS.filter(p=>p.feat&&!p.hidden).map(cardHTML).join("");render()}catch(e){}}
-loadRemote();
+const API="https://script.google.com/macros/s/AKfycbwq92UZeloTpKN-2R4Bzp1YZAVJWQ0Svq6iJ5d37osZ18P8VFByccpE63RDYNUrT2A/exec";
+const PUBLIC_HERO=document.querySelector("#heroP").textContent;
+let catalogStatus="loading";
+let catalogLoadInFlight=false;
+function plainPublishedText(value){
+ return String(value).replace(/&(?:#(38|60|62|34|39)|amp|lt|gt|quot|apos);/g,(m,n)=>n?String.fromCharCode(Number(n)):({amp:"&",lt:"<",gt:">",quot:'"',apos:"'"}[m.slice(1,-1)]||m));
+}
+function safePhotoURL(value){
+ return typeof value==="string"&&value.length<=2000000&&(/^(https:\/\/[^\s"'<>]+|data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+)$/i.test(value));
+}
+function publishedProducts(j,base){
+ if(!j||!j.p||typeof j.p!=="object"||Array.isArray(j.p)||!(j.hero==null||typeof j.hero==="string"))throw Error("Catalog unavailable");
+ const all=new Map(base.map(p=>[String(p.id),{...p}]));
+ for(const [id,o] of Object.entries(j.p)){
+  if(!/^[1-9][0-9]*$/.test(id)||!Number.isSafeInteger(Number(id))||!o||typeof o!=="object"||Array.isArray(o))throw Error("Invalid catalog");
+  const prior=all.get(id)||P(Number(id),"","custom",0,"PLA","🎁","");
+  const p={...prior,id:Number(id)};
+  for(const k of ["name","desc","emoji"])if(Object.hasOwn(o,k)){if(typeof o[k]!=="string")throw Error("Invalid product text");p[k]=plainPublishedText(o[k])}
+  for(const k of ["price","cat","fil","feat","hidden","images","extra"])if(Object.hasOwn(o,k))p[k]=o[k];
+  all.set(id,p);
+ }
+ for(const p of all.values()){
+  if(!Number.isSafeInteger(p.id)||typeof p.name!=="string"||!p.name.trim()||typeof p.desc!=="string"||typeof p.fil!=="string"||typeof p.emoji!=="string"||!Object.hasOwn(CATS,p.cat)||typeof p.price!=="number"||!Number.isFinite(p.price)||p.price<0||p.price>1000000||Math.abs(p.price*100-Math.round(p.price*100))>0.0001||!Array.isArray(p.images)||p.images.some(v=>!safePhotoURL(v)))throw Error("Invalid product listing");
+  if(!p.hidden&&p.price<=0)throw Error("Published price unavailable");
+ }
+ return [...all.values()];
+}
+function catalogNotice(){
+ return catalogStatus==="loading"?'<div class="empty" role="status" style="grid-column:1/-1">Loading current products and prices…</div>':'<div class="empty" role="alert" style="grid-column:1/-1">The catalog is temporarily unavailable. Please retry or use the custom request form. <button type="button" class="btn" data-retry-catalog>Retry catalog</button></div>';
+}
+function refreshCatalogViews(){
+ $("#featGrid").innerHTML=catalogStatus==="ready"?PRODUCTS.filter(p=>p.feat&&!p.hidden).map(cardHTML).join(""):catalogNotice();render();
+}
+async function loadRemote(){
+ if(catalogLoadInFlight||catalogStatus==="ready")return;
+ catalogLoadInFlight=true;catalogStatus="loading";refreshCatalogViews();
+ try{
+  if(!API)throw Error("Catalog unavailable");
+  const response=await fetch(API+(API.includes("?")?"&":"?")+"v="+Date.now(),{cache:"no-store"});
+  if(!response.ok)throw Error("Catalog unavailable");
+  const j=await response.json(),next=publishedProducts(j,MANAGER_BASE);
+  PRODUCTS.splice(0,PRODUCTS.length,...next);SITE.p=j.p;SITE.hero=j.hero||null;
+  document.querySelector("#heroP").textContent=SITE.hero||PUBLIC_HERO;
+  catalogStatus="ready";
+ }catch(e){catalogStatus="error"}finally{catalogLoadInFlight=false;refreshCatalogViews()}
+}
 const $=s=>document.querySelector(s), money=n=>"$"+n.toFixed(2);
 const isTea=p=>/tea light|lantern/i.test(p.name);
 const lineTotal=(p,q)=>p.id===29&&p.price===5?Math.floor(q/3)*11+([0,5,8][q%3]):p.price*q;
@@ -392,18 +430,19 @@ function ph(p,i){
  const w=i===0, c=BRAND[(p.id+i)%4][1];
  const bg=w?'<rect width="400" height="400" fill="#fff"/>':`<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${c}"/><stop offset="1" stop-color="#7b2ff7"/></linearGradient></defs><rect width="400" height="400" fill="url(#g)"/>`;
  const lines=w?"":'<g stroke="#fff" stroke-opacity=".18">'+Array.from({length:20},(_,k)=>`<path d="M0 ${k*20}H400"/>`).join("")+"</g>";
- const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">${bg}${lines}<text x="200" y="215" font-size="${w?150:120}" text-anchor="middle">${p.emoji}</text><text x="200" y="372" font-size="18" text-anchor="middle" font-family="sans-serif" fill="${w?'#777':'#fff'}">${VIEWS[i]}</text></svg>`;
+ const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">${bg}${lines}<text x="200" y="215" font-size="${w?150:120}" text-anchor="middle">${customerEscape(p.emoji)}</text><text x="200" y="372" font-size="18" text-anchor="middle" font-family="sans-serif" fill="${w?'#777':'#fff'}">${VIEWS[i]}</text></svg>`;
  return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg);
 }
 const img=(p,i=0)=>p.images[i]||ph(p,i);
 
 function cardHTML(p){
- return `<button class="card" data-id="${p.id}" aria-label="View ${p.name}"><img src="${img(p)}" alt="${p.name}, 3D-printed" loading="lazy"><div class="in">
- ${p.feat?'<span class="tag feat">Featured</span>':''}<h3>${p.name}</h3>
+ return `<button class="card" data-id="${p.id}" aria-label="View ${customerEscape(p.name)}"><img src="${customerEscape(img(p))}" alt="${customerEscape(p.name)}, 3D-printed" loading="lazy"><div class="in">
+ ${p.feat?'<span class="tag feat">Featured</span>':''}<h3>${customerEscape(p.name)}</h3>
  ${isTea(p)?'<span class="tag led">Only use LED tea lights</span>':''}
- <div class="meta"><span>${p.fil}</span><span class="price">${money(p.price)}${p.id===29&&p.price===5?" each · bundle deals":""}</span></div></div></button>`;
+ <div class="meta"><span>${customerEscape(p.fil)}</span><span class="price">${money(p.price)}${p.id===29&&p.price===5?" each · bundle deals":""}</span></div></div></button>`;
 }
 function render(){
+ if(catalogStatus!=="ready"){$("#grid").innerHTML=catalogNotice();return}
  const q=state.q.toLowerCase();
  let L=PRODUCTS.filter(p=>!p.hidden&&(state.cat==="all"||p.cat===state.cat)&&(!q||(p.name+" "+CATS[p.cat]+" "+p.desc).toLowerCase().includes(q)));
  const s=state.sort;
@@ -413,27 +452,36 @@ function render(){
 function renderChips(){
  $("#chips").innerHTML=[["all","All"],...Object.entries(CATS)].map(([k,v])=>`<button class="chip" data-cat="${k}" aria-pressed="${state.cat===k}">${v}</button>`).join("");
 }
-$("#featGrid").innerHTML=PRODUCTS.filter(p=>p.feat&&!p.hidden).map(cardHTML).join("");
-renderChips();render();
+renderChips();refreshCatalogViews();
 $("#chips").onclick=e=>{const b=e.target.closest("[data-cat]");if(b){state.cat=b.dataset.cat;renderChips();render()}};
 $("#q").oninput=e=>{state.q=e.target.value;render()};
 $("#sort").onchange=e=>{state.sort=e.target.value;render()};
-document.addEventListener("click",e=>{const c=e.target.closest(".card");if(c)openProduct(+c.dataset.id)});
+document.addEventListener("click",e=>{if(e.target.closest("[data-retry-catalog]"))return loadRemote();const c=e.target.closest(".card");if(c&&catalogStatus==="ready")openProduct(+c.dataset.id)});
 
 /* Product modal */
 const dlg=$("#pm");
+
+function customerColor(mode,text){
+ const detail=String(text||"").trim();
+ if(mode==="As pictured")return mode;
+ if(!["Multi-color","Custom color"].includes(mode)||!detail||detail.length>160)throw Error("Tell me the colors you would like (up to 160 characters).");
+ return mode+": "+detail;
+}
+function customerEscape(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function openProduct(id){
- const p=PRODUCTS.find(x=>x.id===id), cols=[...BRAND,...p.extra];
- let sel=0,qty=1,view=0;const n=p.images.length||1,lab=i=>p.images.length?"Photo "+(i+1):VIEWS[i];
+ const p=PRODUCTS.find(x=>x.id===id);if(catalogStatus!=="ready"||!p||p.hidden)return;
+ let mode="As pictured",detail="",qty=1,view=0;const n=p.images.length||1,lab=i=>p.images.length?"Photo "+(i+1):VIEWS[i];
  const draw=()=>{
   dlg.innerHTML=`<button class="x" aria-label="Close" id="xp">×</button><div class="pm">
-  <div class="gal"><img id="main" src="${img(p,view)}" alt="${p.name} – ${lab(view)}">${n>1?`<div class="th">${Array.from({length:n},(_,i)=>`<button data-v="${i}" aria-label="${lab(i)}" aria-current="${i===view}"><img src="${img(p,i)}" alt="" style="width:100%;aspect-ratio:1;object-fit:cover"></button>`).join("")}</div>`:""}</div>
-  <div class="pi"><span class="tag">${CATS[p.cat]}</span><h3>${p.name}</h3>
+  <div class="gal"><img id="main" src="${customerEscape(img(p,view))}" alt="${customerEscape(p.name)} – ${lab(view)}">${n>1?`<div class="th">${Array.from({length:n},(_,i)=>`<button data-v="${i}" aria-label="${lab(i)}" aria-current="${i===view}"><img src="${customerEscape(img(p,i))}" alt="" style="width:100%;aspect-ratio:1;object-fit:cover"></button>`).join("")}</div>`:""}</div>
+  <div class="pi"><span class="tag">${customerEscape(CATS[p.cat])}</span><h3>${customerEscape(p.name)}</h3>
    <div class="price" style="font-size:24px">${money(p.price)}${p.id===29&&p.price===5?" each":""}</div>${p.id===29&&p.price===5?'<p class="note">1 for $5 · 2 for $8 · 3 for $11</p>':""}
-   <p style="margin:0">${p.desc} 3D-printed to order in <b>${p.fil}</b>.</p>
+   <p style="margin:0">${customerEscape(p.desc)} 3D-printed to order in <b>${customerEscape(p.fil)}</b>.</p>
    ${isTea(p)?'<div class="warn">Only use LED tea lights</div>':''}
-   <div><b>Color:</b> ${cols[sel][0]}</div>
-   <div class="sw" role="group" aria-label="Color">${cols.map((c,i)=>`<button data-c="${i}" aria-pressed="${i===sel}"><i style="background:${c[1]}"></i>${c[0]}</button>`).join("")}</div>
+   <div><b>Color choice</b></div>
+   <div class="sw" role="group" aria-label="Color choice">${["As pictured","Multi-color","Custom color"].map(c=>`<button data-mode="${c}" aria-pressed="${c===mode}">${c}</button>`).join("")}</div>
+   ${mode==="As pictured"?"":`<label>Tell me the colors you would like<input id="customerColorDetail" maxlength="160" value="${customerEscape(detail)}" placeholder="e.g. Purple and Tiffany blue"></label>`}
+   <p class="note">I'll confirm your color choices before printing.</p><div id="colorError" role="alert" class="err"></div>
    <div class="qty"><button data-q="-1" aria-label="Decrease">−</button><b>${qty}</b><button data-q="1" aria-label="Increase">+</button></div>
    <button class="btn" id="add">Add to bag · ${money(lineTotal(p,qty))}</button></div></div>`;
  };
@@ -441,81 +489,101 @@ function openProduct(id){
  dlg.onclick=e=>{
   const t=e.target;
   if(t===dlg||t.id==="xp")return dlg.close();
-  const v=t.closest("[data-v]"),c=t.closest("[data-c]"),q=t.closest("[data-q]");
-  if(v)view=+v.dataset.v;else if(c)sel=+c.dataset.c;else if(q)qty=Math.max(1,Math.min(99,qty+ +q.dataset.q));
-  else if(t.id==="add"){addBag(p,cols[sel][0],qty);dlg.close();openBag();return}
+  const input=dlg.querySelector("#customerColorDetail");if(input)detail=input.value;
+  const v=t.closest("[data-v]"),c=t.closest("[data-mode]"),q=t.closest("[data-q]");
+  if(v)view=+v.dataset.v;else if(c)mode=c.dataset.mode;else if(q)qty=Math.max(1,Math.min(99,qty+ +q.dataset.q));
+  else if(t.id==="add"){try{addBag(p,customerColor(mode,detail),qty);dlg.close();openBag()}catch(error){const el=dlg.querySelector("#colorError");el.textContent=error.message;el.style.display="block"}return}
   else return;
   draw();
  };
  dlg.showModal();
 }
-
-/* Bag + order inquiry */
+const orderDraft={name:"",pref:"Email",contact:"",notes:""};
+let orderSending=false;
+function captureOrderDraft(){
+ const form=$("#of");if(form)Object.assign(orderDraft,Object.fromEntries(new FormData(form)));
+}
 function addBag(p,color,qty){
+ if(orderSending)throw Error("Please wait for your current inquiry to finish.");
+ if(catalogStatus!=="ready")throw Error("The current catalog must load before you add items.");
  const k=p.id+"|"+color,f=state.bag.find(i=>i.k===k);
- f?f.qty+=qty:state.bag.push({k,p,color,qty});
- updateBag();
+ if(!Number.isInteger(qty)||qty<1||qty+(f?f.qty:0)>99)throw Error("Choose no more than 99 of the same item and color.");
+ captureOrderDraft();f?f.qty+=qty:state.bag.push({k,p,color,qty});updateBag();
 }
 function updateBag(){
  $("#bagCount").textContent=state.bag.reduce((n,i)=>n+i.qty,0);
  const b=$("#bagBody");
  if(!state.bag.length){b.innerHTML='<div class="empty">Your bag is empty. Browse the shop and add items to start an order inquiry.</div>';return}
  const tot=state.bag.reduce((n,i)=>n+lineTotal(i.p,i.qty),0);
- b.innerHTML=state.bag.map((i,x)=>`<div class="li"><img src="${img(i.p)}" alt=""><div><b>${i.p.name}</b><small>${i.color} · ${i.p.fil} · Qty ${i.qty}</small>${isTea(i.p)?'<small><b>Only use LED tea lights</b></small>':''}<button class="rm" data-rm="${x}">Remove</button></div><b>${money(lineTotal(i.p,i.qty))}</b></div>`).join("")+
+ b.innerHTML=state.bag.map((i,x)=>`<div class="li"><img src="${customerEscape(img(i.p))}" alt=""><div><b>${customerEscape(i.p.name)}</b><small>${customerEscape(i.color)} · ${customerEscape(i.p.fil)}</small>${isTea(i.p)?'<small><b>Only use LED tea lights</b></small>':''}<label>Quantity <input data-qty="${x}" type="number" min="1" max="99" step="1" value="${i.qty}" style="width:70px" aria-label="Quantity for ${customerEscape(i.p.name)}"></label><button class="rm" data-rm="${x}">Remove</button></div><b>${money(lineTotal(i.p,i.qty))}</b></div>`).join("")+
  `<div style="display:flex;justify-content:space-between;font-weight:700;font-size:18px"><span>Estimated total</span><span>${money(tot)}</span></div>
  <form class="f" id="of" novalidate style="grid-template-columns:1fr">
-  <label>Name<input name="name" required autocomplete="name"></label>
-  <label>Email or phone<input name="contact" required></label>
-  <label>Notes<textarea name="notes" rows="3" placeholder="Needed-by date, color notes"></textarea></label>
+  <label>Name<input name="name" required autocomplete="name" value="${customerEscape(orderDraft.name)}"></label>
+  <label>Preferred contact method<select name="pref">${["Email","Text message","Phone call"].map(x=>`<option ${x===orderDraft.pref?"selected":""}>${x}</option>`).join("")}</select></label>
+  <label>Email or phone<input name="contact" required value="${customerEscape(orderDraft.contact)}"></label>
+  <label>Notes<textarea name="notes" rows="3" placeholder="Needed-by date, color notes">${customerEscape(orderDraft.notes)}</textarea></label>
   <div class="err" id="oerr" role="alert"></div>
   <button class="btn" type="submit">Send order inquiry</button>
-  <p class="note" style="margin:0">This sends an inquiry, not a payment. Local pickup only. Final price and timing are confirmed before printing.</p></form>`;
+  <p class="note" style="margin:0">No payment is collected here. Local pickup only. I'll confirm your order, final price and pickup details before printing.</p></form>`;
 }
 function openBag(){$("#drawer").classList.add("open");$("#scrim").classList.add("open")}
 function closeBag(){$("#drawer").classList.remove("open");$("#scrim").classList.remove("open")}
 $("#bagBtn").onclick=openBag;$("#closeBag").onclick=closeBag;$("#scrim").onclick=closeBag;
-$("#bagBody").onclick=e=>{const r=e.target.closest("[data-rm]");if(r){state.bag.splice(+r.dataset.rm,1);updateBag()}};
-const pendingRequests=new WeakMap();
+$("#bagBody").onclick=e=>{const r=e.target.closest("[data-rm]");if(r&&!orderSending){captureOrderDraft();state.bag.splice(+r.dataset.rm,1);updateBag()}};
+$("#bagBody").addEventListener("change",e=>{const input=e.target.closest("[data-qty]");if(!input||orderSending)return;const line=state.bag[Number(input.dataset.qty)],q=Number(input.value);if(!line)return;if(!Number.isInteger(q)||q<1||q>99){input.value=line.qty;return}captureOrderDraft();line.qty=q;updateBag()});
+const pendingRequests=new Map();
+async function pendingKey(signature){
+ if(!crypto.subtle)return null;
+ const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(signature));
+ return "ltf.pending.v1."+Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,"0")).join("");
+}
+async function requestReference(signature){
+ const key=await pendingKey(signature);let id=pendingRequests.get(signature);
+ if(!id&&key)try{id=sessionStorage.getItem(key)}catch(e){}
+ if(!id||!/^([0-9a-f]{8})(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))id=crypto.randomUUID();
+ pendingRequests.set(signature,id);if(key)try{sessionStorage.setItem(key,id)}catch(e){}return {id,key};
+}
+function forgetReference(signature,key){pendingRequests.delete(signature);if(key)try{sessionStorage.removeItem(key)}catch(e){}}
+function validCustomerContact(pref,value){const v=String(value||"").trim();return pref==="Email"?/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v):["Text message","Phone call"].includes(pref)&&/^[+()\d.\s-]+$/.test(v)&&v.replace(/\D/g,"").length>=7&&v.replace(/\D/g,"").length<=15}
 async function deliver(form,kind,fields,subject,message,box){
- const signature=JSON.stringify({kind,fields});
- let pending=pendingRequests.get(form);
- if(!pending||pending.signature!==signature){pending={signature,id:crypto.randomUUID()};pendingRequests.set(form,pending)}
- const button=form.querySelector('button[type="submit"]');
+ const signature=JSON.stringify({kind,fields}),button=form.querySelector('button[type="submit"]');
  if(button.disabled)return false;
  button.disabled=true;box.style.display="block";box.textContent="Sending your inquiry…";
+ const controls=[...form.querySelectorAll("input,select,textarea")],prior=controls.map(el=>el.disabled);controls.forEach(el=>el.disabled=true);
  try{
+ const pending=await requestReference(signature);
  const response=await fetch(API,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({kind,fields,subject,message,requestId:pending.id})});
  const result=await response.json();
- if(!response.ok||result.ok!==true||!result.formRow)throw Error("Unconfirmed");
- pendingRequests.delete(form);
- box.textContent="Thanks! Your inquiry has been saved. I will follow up using your contact information.";
+ if(!response.ok||result.ok!==true||!Number.isInteger(result.formRow)||result.formRow<2||result.requestId!==pending.id)throw Error("Unconfirmed");
+ forgetReference(signature,pending.key);
+ box.textContent=kind==="custom_request"?"Thanks! Your custom request has been received. I’ll review your idea and follow up about pricing and timing.":"Thanks! Your order inquiry has been received. I’ll be in touch to confirm details, colors and pickup arrangements.";
  return true;
- }catch(error){box.textContent="Your inquiry could not be confirmed. Your details are still here. Please retry or message Layer the Favorite on Facebook.";return false}
- finally{button.disabled=false}
+ }catch(error){box.textContent="Your inquiry could not be confirmed. Retry with the same details to avoid a duplicate. If you change your details or prices have changed, message Layer the Favorite on Facebook before sending another inquiry.";return false}
+ finally{button.disabled=false;controls.forEach((el,i)=>el.disabled=prior[i])}
 }
 $("#bagBody").addEventListener("submit",async e=>{
  e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f)),box=$("#oerr");
- if(!d.name.trim()||!d.contact.trim()||!state.bag.length){box.textContent="Enter your name and contact information and add an item.";return}
+ if(orderSending)return;
+ if(catalogStatus!=="ready"){box.style.display="block";box.textContent="The current catalog has not loaded. Please retry the catalog.";return}
+ if(!d.name.trim()||!validCustomerContact(d.pref,d.contact)||!state.bag.length){box.style.display="block";box.textContent="Enter your name, valid contact information for the selected method and at least one item.";return}
  const items=state.bag.map(i=>({id:i.p.id,name:i.p.name,color:i.color,qty:i.qty,estimatedUnitPrice:lineTotal(i.p,i.qty)/i.qty,estimatedLineTotal:lineTotal(i.p,i.qty)}));
  const lines=items.map(i=>i.qty+" x "+i.name+" ("+i.color+") - "+money(i.estimatedLineTotal));
  const fields={...d,item:lines.join("\n"),qty:items.reduce((n,i)=>n+i.qty,0),colors:items.map(i=>i.color).join(", "),budget:money(items.reduce((n,i)=>n+i.estimatedLineTotal,0)),items};
  const body="Name: "+d.name+"\nContact: "+d.contact+"\n\nItems:\n"+fields.item+"\n\nNotes: "+(d.notes||"-");
- if(await deliver(f,"order_inquiry",fields,"Order inquiry from "+d.name,body,box)){state.bag=[];updateBag();$("#bagBody").textContent="Thanks! Your inquiry has been saved. I will follow up using your contact information."}
+ orderSending=true;const controls=[...$("#bagBody").querySelectorAll("[data-qty],[data-rm],#of input,#of select,#of textarea")];controls.forEach(el=>el.disabled=true);
+ try{if(await deliver(f,"order_inquiry",fields,"Order inquiry from "+d.name,body,box)){state.bag=[];Object.assign(orderDraft,{name:"",pref:"Email",contact:"",notes:""});updateBag();$("#bagBody").textContent="Thanks! Your order inquiry has been received. I’ll be in touch to confirm details, colors and pickup arrangements."}}finally{orderSending=false;controls.forEach(el=>el.disabled=false)}
 });
 updateBag();
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeBag()});
 $("#cf").onsubmit=async e=>{
  e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f)),err=$("#cerr");
- if(!d.name.trim()||!d.contact.trim()||!d.item.trim()||!Number.isInteger(+d.qty)||+d.qty<1){err.textContent="Please enter your name, contact, item and a valid quantity.";return}
+ if(!d.name.trim()||!validCustomerContact(d.pref,d.contact)||!d.item.trim()||!Number.isInteger(+d.qty)||+d.qty<1){err.style.display="block";err.textContent="Please enter your name, valid contact information, item and a valid quantity.";return}
  err.textContent="";
  const body=Object.entries(d).map(([k,v])=>k+": "+v).join("\n");
  if(await deliver(f,"custom_request",d,"Custom request: "+d.item,body,$("#cok")))f.reset();
 };
+loadRemote();
 </script>
-<script>
-if(new URLSearchParams(location.search).get("manage")==="1"){
- const managerScript=document.createElement("script");managerScript.src="./store-manager.js?v=1";managerScript.onerror=()=>alert("Store Manager could not load. Refresh or use the original editor.");document.head.append(managerScript);
-}
-</script>
+<!-- Store Manager is available only in authenticated Workroom. -->
 </body>
 </html>
