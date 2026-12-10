@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Layer the Favorite | 3D-Printed Décor, Gifts &amp; Custom Prints</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://script.googleusercontent.com">
 <link href="https://fonts.googleapis.com/css2?family=Kaushan+Script&family=Bricolage+Grotesque:wght@600;800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 :root{--pink:#ff2d95;--purple:#7b2ff7;--teal:#0abab5;--black:#000;--bg:#0a0710;--card:#fff;--ink:#f8f4ff;--mute:#bdb2cf;--line:#2f2540;--hdr:#000;--k:"Kaushan Script","Brush Script MT",cursive;
@@ -217,6 +219,17 @@ footer{background:#4c0759;color:#fffdf8;border-top:4px solid #2dcdaa}
 footer a{color:#a8f5df!important}
 .x{background:#ebddfa;color:var(--purple)}
 @media(max-width:760px){.bar{height:66px}.hero .wrap{padding:28px 18px}.hero h1 img{width:min(315px,80vw)}.hero .btn{margin:5px 3px}.brand-description{font-size:14px}.hero p{font-size:16px}.mnav{border-color:#d9c5e7}}
+
+/* Owner correction: restore left-aligned, compact storefront hero. */
+.hero .wrap{padding:26px 24px 30px;display:block;text-align:left}
+.hero .wrap>div{max-width:820px;margin:0}
+.hero h1{margin:0 0 10px}
+.hero h1 img{width:min(320px,75vw);margin:0;height:auto}
+.hero p{margin:0 0 16px;max-width:60ch}
+.hero .btn{margin:0 8px 6px 0}
+.hero .btn.alt{margin-left:0}
+.hero .brand-description{margin-bottom:12px}
+@media(max-width:760px){.hero .wrap{padding:18px 18px 22px}.hero h1 img{width:min(250px,75vw)}.hero .btn{margin:0 6px 6px 0}.hero p{font-size:15px}}
 </style>
 </head>
 <body>
@@ -441,7 +454,7 @@ function publishedProducts(j,base){
  return [...all.values()];
 }
 function catalogNotice(){
- return catalogStatus==="loading"?'<div class="empty" role="status" style="grid-column:1/-1">Loading current products and prices…</div>':'<div class="empty" role="alert" style="grid-column:1/-1">The catalog is temporarily unavailable. Please retry or use the custom request form. <button type="button" class="btn" data-retry-catalog>Retry catalog</button></div>';
+ return catalogStatus==="loading"?'<div class="empty" role="status" style="grid-column:1/-1">Loading current products and prices… This may take a few seconds.</div>':'<div class="empty" role="alert" style="grid-column:1/-1">The catalog is temporarily unavailable. Please retry or use the custom request form. <button type="button" class="btn" data-retry-catalog>Retry catalog</button></div>';
 }
 function refreshCatalogViews(){
  $("#featGrid").innerHTML=catalogStatus==="ready"?PRODUCTS.filter(p=>p.feat&&!p.hidden).map(cardHTML).join(""):catalogNotice();render();
@@ -449,15 +462,17 @@ function refreshCatalogViews(){
 async function loadRemote(){
  if(catalogLoadInFlight||catalogStatus==="ready")return;
  catalogLoadInFlight=true;catalogStatus="loading";refreshCatalogViews();
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),20000);
  try{
   if(!API)throw Error("Catalog unavailable");
-  const response=await fetch(API+(API.includes("?")?"&":"?")+"v="+Date.now(),{cache:"no-store"});
+  const response=await fetch(API+(API.includes("?")?"&":"?")+"v="+Date.now(),{cache:"no-store",signal:controller.signal});
   if(!response.ok)throw Error("Catalog unavailable");
   const j=await response.json(),next=publishedProducts(j,MANAGER_BASE);
   PRODUCTS.splice(0,PRODUCTS.length,...next);SITE.p=j.p;SITE.hero=j.hero||null;
   document.querySelector("#heroP").textContent=SITE.hero||PUBLIC_HERO;
   catalogStatus="ready";
- }catch(e){catalogStatus="error"}finally{catalogLoadInFlight=false;refreshCatalogViews()}
+ }catch(e){catalogStatus="error"}finally{clearTimeout(timeout);catalogLoadInFlight=false;refreshCatalogViews()}
 }
 const $=s=>document.querySelector(s), money=n=>"$"+n.toFixed(2);
 const isTea=p=>/tea light|lantern/i.test(p.name);
