@@ -60,7 +60,7 @@ h2{font:400 clamp(36px,6vw,56px)/1 var(--k);margin:0 0 8px;color:var(--pink)}#fe
 .grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;text-align:left;cursor:pointer;padding:0;color:var(--ink);transition:transform .15s,box-shadow .15s}
 .card:hover{transform:translateY(-3px);box-shadow:5px 5px 0 var(--teal)}
-.card img{aspect-ratio:1;width:100%;object-fit:cover;background:#fff}
+.card img{display:block;aspect-ratio:1;width:100%;height:auto;object-fit:contain;object-position:center;background:#f9f5fc;padding:8px;box-sizing:border-box;border-bottom:1px solid var(--line)}
 .card .in{padding:12px 14px 14px;display:flex;flex-direction:column;gap:6px;flex:1}
 .card h3{font:700 16px/1.25 var(--d);margin:0}
 .meta{display:flex;justify-content:space-between;align-items:center;margin-top:auto;font-size:14px;color:var(--mute)}
@@ -107,7 +107,7 @@ dialog::backdrop{background:rgba(10,6,16,.7)}
 .dh h2{font-size:22px;margin:0}
 .db{overflow:auto;padding:14px 18px;flex:1;display:grid;gap:12px;align-content:start}
 .li{display:grid;grid-template-columns:60px 1fr auto;gap:10px;align-items:center}
-.li img{width:60px;height:60px;border-radius:8px;object-fit:cover}
+.li img{width:60px;height:60px;border-radius:8px;object-fit:contain;background:#f9f5fc}
 .li small{color:var(--mute);display:block}
 .li button.rm{border:0;background:none;color:var(--pink);cursor:pointer;font-size:13px}
 .scrim{position:fixed;inset:0;background:rgba(10,6,16,.55);z-index:59;display:none}
@@ -529,7 +529,7 @@ function openProduct(id){
  let mode="As pictured",detail="",qty=1,view=0;const n=p.images.length||1,lab=i=>p.images.length?"Photo "+(i+1):VIEWS[i];
  const draw=()=>{
   dlg.innerHTML=`<button class="x" aria-label="Close" id="xp">×</button><div class="pm">
-  <div class="gal"><img id="main" src="${customerEscape(img(p,view))}" alt="${customerEscape(p.name)} – ${lab(view)}">${n>1?`<div class="th">${Array.from({length:n},(_,i)=>`<button data-v="${i}" aria-label="${lab(i)}" aria-current="${i===view}"><img src="${customerEscape(img(p,i))}" alt="" style="width:100%;aspect-ratio:1;object-fit:cover"></button>`).join("")}</div>`:""}</div>
+  <div class="gal"><img id="main" src="${customerEscape(img(p,view))}" alt="${customerEscape(p.name)} – ${lab(view)}">${n>1?`<div class="th">${Array.from({length:n},(_,i)=>`<button data-v="${i}" aria-label="${lab(i)}" aria-current="${i===view}"><img src="${customerEscape(img(p,i))}" alt="" style="width:100%;aspect-ratio:1;object-fit:contain;background:#f9f5fc"></button>`).join("")}</div>`:""}</div>
   <div class="pi"><span class="tag">${customerEscape(CATS[p.cat])}</span><h3>${customerEscape(p.name)}</h3>
    <div class="price" style="font-size:24px">${money(p.price)}${p.id===29&&p.price===5?" each":""}</div>${p.id===29&&p.price===5?'<p class="note">1 for $5 · 2 for $8 · 3 for $11</p>':""}
    <p style="margin:0">${customerEscape(p.desc)} 3D-printed to order in <b>${customerEscape(p.fil)}</b>.</p>
