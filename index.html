@@ -237,14 +237,14 @@ footer a{color:#a8f5df!important}
 .hero .brand-description{margin-bottom:12px}
 @media(max-width:760px){.hero .wrap{padding:18px 18px 22px}.hero h1 img{width:min(250px,75vw)}.hero .btn{margin:0 6px 6px 0}.hero p{font-size:15px}}
 </style>
-</head>
+<style>#shop{padding-top:28px}.grid .card img{height:auto;aspect-ratio:1.3;object-fit:contain;background:#fff} @media(max-width:520px){#shop .tools{display:grid;grid-template-columns:minmax(0,1fr) auto}#shop .tools input{min-width:0}#chips{display:flex;flex-wrap:wrap;overflow:visible}#chips .chip{white-space:normal}#grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}#grid .card h3{font-size:15px}} @media(min-width:1000px){#grid{grid-template-columns:repeat(4,minmax(0,1fr))}}</style></head>
 <body>
 <header><div class="wrap bar">
  <a class="logo" href="#top" aria-label="Layer the Favorite home"><img data-logo alt="" width="46" height="46"><span><b>Layer</b> the Favorite</span></a>
- <nav aria-label="Main"><a href="#featured">Featured Drops</a><a href="#shop">Shop by Category</a><a href="#custom">Custom Requests</a><a href="https://www.facebook.com/profile.php?id=61594979579922" target="_blank" rel="noopener">Message us</a></nav>
+ <nav aria-label="Main"><a href="#shop">Shop</a><a href="#custom">Custom Requests</a><a href="https://www.facebook.com/profile.php?id=61594979579922" target="_blank" rel="noopener">Message us</a></nav>
  <button class="bagbtn" id="bagBtn" aria-label="Open order bag">Bag <span id="bagCount">0</span></button>
 </div>
-<div class="mnav"><a href="#featured">Featured Drops</a><a href="#shop">Shop</a><a href="#custom">Custom Requests</a><a href="https://www.facebook.com/profile.php?id=61594979579922" target="_blank" rel="noopener">Message us</a></div></header>
+<div class="mnav"><a href="#shop">Shop</a><a href="#custom">Custom Requests</a><a href="https://www.facebook.com/profile.php?id=61594979579922" target="_blank" rel="noopener">Message us</a></div></header>
 
 <main id="top">
 <div class="hero"><div class="wrap">
@@ -256,16 +256,11 @@ footer a{color:#a8f5df!important}
  </div>
 </div></div>
 
-<section id="featured" class="feat-sec"><div class="wrap">
- <h2>Featured drops</h2><p class="sub">Fresh off the print bed and in season now.</p>
- <div class="grid" id="featGrid"></div>
-</div></section>
-
 <section id="shop"><div class="wrap">
- <h2>Shop by category</h2><p class="sub">Every item is 3D-printed to order. I’ll confirm pricing and availability before printing.</p>
+ <h2>Shop</h2>
  <div class="tools">
   <input id="q" type="search" placeholder="Search products" aria-label="Search products">
-  <select id="sort" aria-label="Sort products"><option value="feat">Featured first</option><option value="lo">Price: low to high</option><option value="hi">Price: high to low</option><option value="az">Name: A to Z</option></select>
+  <select id="sort" aria-label="Sort products"><option value="default">Recommended</option><option value="lo">Price: low to high</option><option value="hi">Price: high to low</option><option value="az">Name: A to Z</option></select>
  </div>
  <div class="chips" id="chips" role="group" aria-label="Categories"></div>
  <div class="grid" id="grid"></div>
@@ -463,9 +458,15 @@ function publishedProducts(j,base){
 function catalogNotice(){
  return catalogStatus==="loading"?'<div class="empty" role="status" style="grid-column:1/-1">Loading current products and prices… This may take a few seconds.</div>':'<div class="empty" role="alert" style="grid-column:1/-1">The catalog is temporarily unavailable. Please retry or use the custom request form. <button type="button" class="btn" data-retry-catalog>Retry catalog</button></div>';
 }
-function refreshCatalogViews(){
- $("#featGrid").innerHTML=catalogStatus==="ready"?PRODUCTS.filter(p=>p.feat&&!p.hidden).map(cardHTML).join(""):catalogNotice();render();
+function refreshCatalogViews(){renderChips();render();}
+function readHomepage(homepage){
+ return {
+  featured:homepage?.featured!==false,
+  hiddenCategories:Array.isArray(homepage?.hiddenCategories)?homepage.hiddenCategories.filter(k=>Object.hasOwn(CATS,k)):["auto"]
+ };
 }
+let homepage=readHomepage(null);
+function visibleInShop(p){return !p.hidden&&!homepage.hiddenCategories.includes(p.cat);}
 async function loadRemote(){
  if(catalogLoadInFlight||catalogStatus==="ready")return;
  catalogLoadInFlight=true;catalogStatus="loading";refreshCatalogViews();
@@ -476,7 +477,7 @@ async function loadRemote(){
   const response=await fetch(API+(API.includes("?")?"&":"?")+"v="+Date.now(),{cache:"no-store",signal:controller.signal});
   if(!response.ok)throw Error("Catalog unavailable");
   const j=await response.json(),next=publishedProducts(j,MANAGER_BASE);
-  PRODUCTS.splice(0,PRODUCTS.length,...next);SITE.p=j.p;SITE.hero=j.hero||null;
+  PRODUCTS.splice(0,PRODUCTS.length,...next);SITE.p=j.p;SITE.hero=j.hero||null;homepage=readHomepage(j.homepage);
   document.querySelector("#heroP").textContent=SITE.hero||PUBLIC_HERO;
   catalogStatus="ready";
  }catch(e){catalogStatus="error"}finally{clearTimeout(timeout);catalogLoadInFlight=false;refreshCatalogViews()}
@@ -484,7 +485,7 @@ async function loadRemote(){
 const $=s=>document.querySelector(s), money=n=>"$"+n.toFixed(2);
 const isTea=p=>/tea light|lantern/i.test(p.name);
 const lineTotal=(p,q)=>p.id===29&&p.price===5?Math.floor(q/3)*11+([0,5,8][q%3]):p.price*q;
-const state={cat:"all",q:"",sort:"feat",bag:[]};
+const state={cat:"all",q:"",sort:"default",bag:[]};
 
 /* Placeholder generator: replace by setting product.images */
 const VIEWS=["Photo coming soon"];
@@ -499,22 +500,27 @@ const img=(p,i=0)=>p.images[i]||ph(p,i);
 
 function cardHTML(p){
  return `<button class="card" data-id="${p.id}" aria-label="View ${customerEscape(p.name)}"><img src="${customerEscape(img(p))}" alt="${customerEscape(p.name)}, 3D-printed" loading="lazy"><div class="in">
- ${p.feat?'<span class="tag feat">Featured</span>':''}<h3>${customerEscape(p.name)}</h3>
+ ${homepage.featured&&p.feat?'<span class="tag feat">Featured</span>':''}<h3>${customerEscape(p.name)}</h3>
  ${isTea(p)?'<span class="tag led">Only use LED tea lights</span>':''}
  <div class="meta"><span>${customerEscape(p.fil)}</span><span class="price">${money(p.price)}${p.id===29&&p.price===5?" each · bundle deals":""}</span></div></div></button>`;
 }
 function render(){
  if(catalogStatus!=="ready"){$("#grid").innerHTML=catalogNotice();return}
  const q=state.q.toLowerCase();
- let L=PRODUCTS.filter(p=>!p.hidden&&(state.cat==="all"||p.cat===state.cat)&&(!q||(p.name+" "+CATS[p.cat]+" "+p.desc).toLowerCase().includes(q)));
+ let L=PRODUCTS.filter(p=>visibleInShop(p)&&(state.cat==="all"||(state.cat==="featured"?p.feat:p.cat===state.cat))&&(!q||(p.name+" "+CATS[p.cat]+" "+p.desc).toLowerCase().includes(q)));
  const s=state.sort;
- L.sort(s==="lo"?(a,b)=>a.price-b.price:s==="hi"?(a,b)=>b.price-a.price:s==="az"?(a,b)=>a.name.localeCompare(b.name):(a,b)=>b.feat-a.feat||a.id-b.id);
+ L.sort(s==="lo"?(a,b)=>a.price-b.price:s==="hi"?(a,b)=>b.price-a.price:s==="az"?(a,b)=>a.name.localeCompare(b.name):(a,b)=>(homepage.featured?Number(!!b.feat)-Number(!!a.feat):0)||a.id-b.id);
  $("#grid").innerHTML=L.length?L.map(cardHTML).join(""):'<div class="empty" style="grid-column:1/-1">No matches. Try another search or category, or send a custom request.</div>';
 }
 function renderChips(){
- $("#chips").innerHTML=[["all","All"],...Object.entries(CATS)].map(([k,v])=>`<button class="chip" data-cat="${k}" aria-pressed="${state.cat===k}">${v}</button>`).join("");
+ const products=catalogStatus==="ready"?PRODUCTS.filter(visibleInShop):[],available=new Set(products.map(p=>p.cat));
+ const links=[["all","All"],...Object.entries(CATS).filter(([id])=>available.has(id))];
+ if(homepage.featured&&products.some(p=>p.feat))links.splice(1,0,["featured","Featured"]);
+ if(!links.some(([id])=>id===state.cat))state.cat="all";
+ $("#chips").hidden=!products.length;
+ $("#chips").innerHTML=links.map(([k,v])=>`<button class="chip" data-cat="${k}" aria-pressed="${state.cat===k}">${v}</button>`).join("");
 }
-renderChips();refreshCatalogViews();
+refreshCatalogViews();
 $("#chips").onclick=e=>{const b=e.target.closest("[data-cat]");if(b){state.cat=b.dataset.cat;renderChips();render()}};
 $("#q").oninput=e=>{state.q=e.target.value;render()};
 $("#sort").onchange=e=>{state.sort=e.target.value;render()};
@@ -531,7 +537,7 @@ function customerColor(mode,text){
 }
 function customerEscape(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function openProduct(id){
- const p=PRODUCTS.find(x=>x.id===id);if(catalogStatus!=="ready"||!p||p.hidden)return;
+ const p=PRODUCTS.find(x=>x.id===id);if(catalogStatus!=="ready"||!p||!visibleInShop(p))return;
  let mode="As pictured",detail="",qty=1,view=0;const n=p.images.length||1,lab=i=>p.images.length?"Photo "+(i+1):VIEWS[i];
  const draw=()=>{
   dlg.innerHTML=`<button class="x" aria-label="Close" id="xp">×</button><div class="pm">
