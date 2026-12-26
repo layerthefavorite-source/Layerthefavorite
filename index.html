@@ -294,7 +294,7 @@ footer a{color:#a8f5df!important}
 </div></section>
 </main>
 
-<footer><div class="wrap">Layer the Favorite. All items are 3D-printed to order. Local pickup only. Tea light and lantern items are for LED tea lights only. <a href="https://www.facebook.com/profile.php?id=61594979579922" target="_blank" rel="noopener" style="color:var(--teal)">Message us on Facebook</a> · <a href="mailto:layerthefavorite@gmail.com" style="color:var(--teal)">layerthefavorite@gmail.com</a> <a href="#" id="editLink" style="color:#9a8fb0;margin-left:10px">Owner login</a></div></footer>
+<footer><div class="wrap">Layer the Favorite. All items are 3D-printed to order. Local pickup available. Need it shipped? <a href="https://www.facebook.com/profile.php?id=61594979579922" target="_blank" rel="noopener">Message us</a> for a shipping quote and payment link. Include the item, quantity, destination ZIP, and needed-by date. Tea light and lantern items are for LED tea lights only. <a href="https://www.facebook.com/profile.php?id=61594979579922" target="_blank" rel="noopener" style="color:var(--teal)">Message us on Facebook</a> · <a href="mailto:layerthefavorite@gmail.com" style="color:var(--teal)">layerthefavorite@gmail.com</a> <a href="#" id="editLink" style="color:#9a8fb0;margin-left:10px">Owner login</a></div></footer>
 
 <dialog id="pm" aria-label="Product details"></dialog>
 <div class="scrim" id="scrim"></div>
@@ -556,7 +556,7 @@ function openProduct(id){
    ${mode==="As pictured"?"":`<label>Tell me the colors you would like<input id="customerColorDetail" maxlength="160" value="${customerEscape(detail)}" placeholder="e.g. Purple and Tiffany blue"></label>`}
    <p class="note">I'll confirm your color choices before printing.</p><div id="colorError" role="alert" class="err"></div>
    <div class="qty"><button data-q="-1" aria-label="Decrease">−</button><b>${qty}</b><button data-q="1" aria-label="Increase">+</button></div>
-   <button class="btn" id="add">Add to bag · ${money(lineTotal(p,qty))}</button></div></div>`;
+   <button class="btn" id="add">Add to bag · ${money(lineTotal(p,qty))}</button></div><p class="note">Local pickup available. Need it shipped? <a href="https://www.facebook.com/profile.php?id=61594979579922" target="_blank" rel="noopener">Message us</a> for a shipping quote and payment link. Include the item, quantity, destination ZIP, and needed-by date.</p></div>`;
  };
  draw();
  dlg.onclick=e=>{
@@ -597,7 +597,7 @@ function updateBag(){
   <label>Notes<textarea name="notes" rows="3" placeholder="Needed-by date, color notes">${customerEscape(orderDraft.notes)}</textarea></label>
   <div class="err" id="oerr" role="alert"></div>
   <button class="btn" type="submit">Send order inquiry</button>
-  <p class="note" style="margin:0">No payment is collected here. Local pickup only. I'll confirm your order, final price and pickup details before printing.</p></form>`;
+  <p class="note" style="margin:0">No payment is collected here. Local pickup available. Need it shipped? <a href="https://www.facebook.com/profile.php?id=61594979579922" target="_blank" rel="noopener">Message us</a> for a shipping quote and payment link. Include the item, quantity, destination ZIP, and needed-by date. I'll confirm your order, final price and fulfillment details before printing.</p></form>`;
 }
 function openBag(){$("#drawer").classList.add("open");$("#scrim").classList.add("open")}
 function closeBag(){$("#drawer").classList.remove("open");$("#scrim").classList.remove("open")}
