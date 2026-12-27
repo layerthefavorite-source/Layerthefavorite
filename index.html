@@ -97,7 +97,7 @@ dialog::backdrop{background:rgba(10,6,16,.7)}
 .th{display:flex;gap:8px;margin-top:10px}
 .th button{border:2px solid transparent;padding:0;border-radius:8px;overflow:hidden;cursor:pointer;flex:1;background:#fff}
 .th button[aria-current="true"]{border-color:var(--pink)}
-.pi{padding:22px;display:grid;gap:12px;align-content:start}
+.pi{padding:22px;display:grid;gap:12px;align-content:start}.pi #misfitsStyle{display:block;width:100%;margin-top:6px;padding:11px;border:1px solid var(--line);border-radius:10px;background:#fff;color:#241c30}.pi #add:disabled{opacity:.55;cursor:not-allowed}
 .pi h3{font:800 26px/1.1 var(--d);margin:0}
 .sw{display:flex;flex-wrap:wrap;gap:8px}
 .sw button{display:flex;align-items:center;gap:6px;border:2px solid var(--line);background:var(--card);border-radius:99px;padding:4px 12px 4px 5px;cursor:pointer;font-size:14px}
@@ -489,7 +489,26 @@ async function loadRemote(){
 }
 const $=s=>document.querySelector(s), money=n=>"$"+n.toFixed(2);
 const isTea=p=>/tea light|lantern/i.test(p.name);
-const lineTotal=(p,q)=>p.id===29&&p.price===5?Math.floor(q/3)*11+([0,5,8][q%3]):p.price*q;
+// Midnight Misfits style choices; prices are estimates for the existing inquiry flow.
+const MISFITS_ID=39;
+const MISFITS_STYLES={"Black checkerboard":8,"Pink checkerboard":8,"Silver fireworks":3,"Gold fireworks":3};
+const isMisfits=p=>p.id===MISFITS_ID;
+const isFirework=(p,color)=>isMisfits(p)&&MISFITS_STYLES[color]===3;
+const fireworksTotal=q=>q*3-Math.floor(q/2);
+const lineTotal=(p,q,color)=>isMisfits(p)?(isFirework(p,color)?fireworksTotal(q):(MISFITS_STYLES[color]||0)*q):p.id===29&&p.price===5?Math.floor(q/3)*11+([0,5,8][q%3]):p.price*q;
+function bagLineTotals(bag){
+ let fireworks=0;
+ return bag.map(i=>{
+  if(!isFirework(i.p,i.color))return lineTotal(i.p,i.qty,i.color);
+  const total=fireworksTotal(fireworks+i.qty)-fireworksTotal(fireworks);
+  fireworks+=i.qty;return total;
+ });
+}
+function addEstimate(p,qty,color){
+ if(!isFirework(p,color))return lineTotal(p,qty,color);
+ const count=state.bag.reduce((n,i)=>n+(isFirework(i.p,i.color)?i.qty:0),0);
+ return fireworksTotal(count+qty)-fireworksTotal(count);
+}
 const state={cat:"all",q:"",sort:"default",bag:[]};
 
 /* Placeholder generator: replace by setting product.images */
@@ -507,14 +526,14 @@ function cardHTML(p){
  return `<button class="card" data-id="${p.id}" aria-label="View ${customerEscape(p.name)}"><img src="${customerEscape(img(p))}" alt="${customerEscape(p.name)}, 3D-printed" loading="lazy"><div class="in">
  ${homepage.featured&&p.feat?'<span class="tag feat">Featured</span>':''}<h3>${customerEscape(p.name)}</h3>
  ${isTea(p)?'<span class="tag led">Only use LED tea lights</span>':''}
- <div class="meta"><span>${customerEscape(p.fil)}</span><span class="price">${money(p.price)}${p.id===29&&p.price===5?" each · bundle deals":""}</span></div></div></button>`;
+ <div class="meta"><span>${customerEscape(p.fil)}</span><span class="price">${isMisfits(p)?"From ":""}${money(p.price)}${isMisfits(p)?" · 4 styles":p.id===29&&p.price===5?" each · bundle deals":""}</span></div></div></button>`;
 }
 function render(){
  if(catalogStatus!=="ready"){$("#grid").innerHTML=catalogNotice();return}
  const q=state.q.toLowerCase();
  let L=PRODUCTS.filter(p=>visibleInShop(p)&&(state.cat==="all"||(state.cat==="featured"?p.feat:p.cat===state.cat))&&(!q||(p.name+" "+CATS[p.cat]+" "+p.desc).toLowerCase().includes(q)));
  const s=state.sort;
- L.sort(s==="lo"?(a,b)=>a.price-b.price:s==="hi"?(a,b)=>b.price-a.price:s==="az"?(a,b)=>a.name.localeCompare(b.name):(a,b)=>(homepage.featured?Number(!!b.feat)-Number(!!a.feat):0)||a.id-b.id);
+ L.sort(s==="lo"?(a,b)=>a.price-b.price:s==="hi"?(a,b)=>b.price-a.price:s==="az"?(a,b)=>a.name.localeCompare(b.name):(a,b)=>(homepage.featured?Number(!!b.feat)-Number(!!a.feat)||Number(isMisfits(b)&&b.feat)-Number(isMisfits(a)&&a.feat):0)||a.id-b.id);
  $("#grid").innerHTML=L.length?L.map(cardHTML).join(""):'<div class="empty" style="grid-column:1/-1">No matches. Try another search or category, or send a custom request.</div>';
 }
 function renderChips(){
@@ -543,29 +562,30 @@ function customerColor(mode,text){
 function customerEscape(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function openProduct(id){
  const p=PRODUCTS.find(x=>x.id===id);if(catalogStatus!=="ready"||!p||!visibleInShop(p))return;
- let mode="As pictured",detail="",qty=1,view=0;const n=p.images.length||1,lab=i=>p.images.length?"Photo "+(i+1):VIEWS[i];
+ let mode="As pictured",detail="",qty=1,view=0,style="";const n=p.images.length||1,lab=i=>p.images.length?"Photo "+(i+1):VIEWS[i];
  const draw=()=>{
   dlg.innerHTML=`<button class="x" aria-label="Close" id="xp">×</button><div class="pm">
   <div class="gal"><img id="main" src="${customerEscape(img(p,view))}" alt="${customerEscape(p.name)} – ${lab(view)}">${n>1?`<div class="th">${Array.from({length:n},(_,i)=>`<button data-v="${i}" aria-label="${lab(i)}" aria-current="${i===view}"><img src="${customerEscape(img(p,i))}" alt="" style="width:100%;aspect-ratio:1;object-fit:contain;background:#f9f5fc"></button>`).join("")}</div>`:""}</div>
   <div class="pi"><span class="tag">${customerEscape(CATS[p.cat])}</span><h3>${customerEscape(p.name)}</h3>
-   <div class="price" style="font-size:24px">${money(p.price)}${p.id===29&&p.price===5?" each":""}</div>${p.id===29&&p.price===5?'<p class="note">1 for $5 · 2 for $8 · 3 for $11</p>':""}
-   <p style="margin:0">${customerEscape(p.desc)} 3D-printed to order in <b>${customerEscape(p.fil)}</b>.</p>
+   <div class="price" style="font-size:24px">${isMisfits(p)?style?money(MISFITS_STYLES[style])+" each":"From "+money(p.price):money(p.price)}${p.id===29&&p.price===5?" each":""}</div>${isMisfits(p)?'<p class="note">Checkerboard $8 each · Fireworks $3 each or 2 for $5 (mix and match)</p>':""}${p.id===29&&p.price===5?'<p class="note">1 for $5 · 2 for $8 · 3 for $11</p>':""}
+   <p style="margin:0">${customerEscape(p.desc)}${isMisfits(p)?"":' 3D-printed to order in <b>'+customerEscape(p.fil)+'</b>.'}</p>
    ${isTea(p)?'<div class="warn">Only use LED tea lights</div>':''}
-   <div><b>Color choice</b></div>
+   ${isMisfits(p)?`<label>Choose your style &amp; color<select id="misfitsStyle" required aria-label="Choose your style and color"><option value="">Select a headband</option>${Object.entries(MISFITS_STYLES).map(([k,v])=>`<option value="${customerEscape(k)}" ${style===k?"selected":""}>${customerEscape(k)} — ${money(v)}</option>`).join("")}</select></label>`:`<div><b>Color choice</b></div>
    <div class="sw" role="group" aria-label="Color choice">${["As pictured","Multi-color","Custom color"].map(c=>`<button data-mode="${c}" aria-pressed="${c===mode}">${c}</button>`).join("")}</div>
    ${mode==="As pictured"?"":`<label>Tell me the colors you would like<input id="customerColorDetail" maxlength="160" value="${customerEscape(detail)}" placeholder="e.g. Purple and Tiffany blue"></label>`}
-   <p class="note">I'll confirm your color choices before printing.</p><div id="colorError" role="alert" class="err"></div>
+   <p class="note">I'll confirm your color choices before printing.</p>`}<div id="colorError" role="alert" class="err"></div>
    <div class="qty"><button data-q="-1" aria-label="Decrease">−</button><b>${qty}</b><button data-q="1" aria-label="Increase">+</button></div>
-   <button class="btn" id="add">Add to bag · ${money(lineTotal(p,qty))}</button></div><p class="note">Local pickup available. Need it shipped? <a href="https://www.facebook.com/profile.php?id=61594979579922" target="_blank" rel="noopener">Message us</a> for a shipping quote and payment link. Include the item, quantity, destination ZIP, and needed-by date.</p></div>`;
+   <button class="btn" id="add" ${isMisfits(p)&&!style?"disabled":""}>Add to bag${isMisfits(p)&&!style?"":" · "+money(addEstimate(p,qty,style))}</button></div><p class="note">Local pickup available. Need it shipped? <a href="https://www.facebook.com/profile.php?id=61594979579922" target="_blank" rel="noopener">Message us</a> for a shipping quote and payment link. Include the item, quantity, destination ZIP, and needed-by date.</p></div>`;
  };
  draw();
+ dlg.onchange=e=>{if(e.target.id==="misfitsStyle"){style=e.target.value;draw();dlg.querySelector("#misfitsStyle")?.focus()}};
  dlg.onclick=e=>{
   const t=e.target;
   if(t===dlg||t.id==="xp")return dlg.close();
   const input=dlg.querySelector("#customerColorDetail");if(input)detail=input.value;
   const v=t.closest("[data-v]"),c=t.closest("[data-mode]"),q=t.closest("[data-q]");
   if(v)view=+v.dataset.v;else if(c)mode=c.dataset.mode;else if(q)qty=Math.max(1,Math.min(99,qty+ +q.dataset.q));
-  else if(t.id==="add"){try{addBag(p,customerColor(mode,detail),qty);dlg.close();openBag()}catch(error){const el=dlg.querySelector("#colorError");el.textContent=error.message;el.style.display="block"}return}
+  else if(t.id==="add"){try{addBag(p,isMisfits(p)?style:customerColor(mode,detail),qty);dlg.close();openBag()}catch(error){const el=dlg.querySelector("#colorError");el.textContent=error.message;el.style.display="block"}return}
   else return;
   draw();
  };
@@ -579,6 +599,7 @@ function captureOrderDraft(){
 function addBag(p,color,qty){
  if(orderSending)throw Error("Please wait for your current inquiry to finish.");
  if(catalogStatus!=="ready")throw Error("The current catalog must load before you add items.");
+ if(isMisfits(p)&&!Object.hasOwn(MISFITS_STYLES,color))throw Error("Choose a headband style.");
  const k=p.id+"|"+color,f=state.bag.find(i=>i.k===k);
  if(!Number.isInteger(qty)||qty<1||qty+(f?f.qty:0)>99)throw Error("Choose no more than 99 of the same item and color.");
  captureOrderDraft();f?f.qty+=qty:state.bag.push({k,p,color,qty});updateBag();
@@ -587,8 +608,8 @@ function updateBag(){
  $("#bagCount").textContent=state.bag.reduce((n,i)=>n+i.qty,0);
  const b=$("#bagBody");
  if(!state.bag.length){b.innerHTML='<div class="empty">Your bag is empty. Browse the shop and add items to start an order inquiry.</div>';return}
- const tot=state.bag.reduce((n,i)=>n+lineTotal(i.p,i.qty),0);
- b.innerHTML=state.bag.map((i,x)=>`<div class="li"><img src="${customerEscape(img(i.p))}" alt=""><div><b>${customerEscape(i.p.name)}</b><small>${customerEscape(i.color)} · ${customerEscape(i.p.fil)}</small>${isTea(i.p)?'<small><b>Only use LED tea lights</b></small>':''}<label>Quantity <input data-qty="${x}" type="number" min="1" max="99" step="1" value="${i.qty}" style="width:70px" aria-label="Quantity for ${customerEscape(i.p.name)}"></label><button class="rm" data-rm="${x}">Remove</button></div><b>${money(lineTotal(i.p,i.qty))}</b></div>`).join("")+
+ const totals=bagLineTotals(state.bag),tot=totals.reduce((n,v)=>n+v,0);
+ b.innerHTML=state.bag.map((i,x)=>`<div class="li"><img src="${customerEscape(img(i.p))}" alt=""><div><b>${customerEscape(i.p.name)}</b><small>${customerEscape(i.color)}${isMisfits(i.p)?"":" · "+customerEscape(i.p.fil)}</small>${isTea(i.p)?'<small><b>Only use LED tea lights</b></small>':''}<label>Quantity <input data-qty="${x}" type="number" min="1" max="99" step="1" value="${i.qty}" style="width:70px" aria-label="Quantity for ${customerEscape(i.p.name)}"></label><button class="rm" data-rm="${x}">Remove</button></div><b>${money(totals[x])}</b></div>`).join("")+
  `<div style="display:flex;justify-content:space-between;font-weight:700;font-size:18px"><span>Estimated total</span><span>${money(tot)}</span></div>
  <form class="f" id="of" novalidate style="grid-template-columns:1fr">
   <label>Name<input name="name" required autocomplete="name" value="${customerEscape(orderDraft.name)}"></label>
@@ -639,7 +660,7 @@ $("#bagBody").addEventListener("submit",async e=>{
  if(orderSending)return;
  if(catalogStatus!=="ready"){box.style.display="block";box.textContent="The current catalog has not loaded. Please retry the catalog.";return}
  if(!d.name.trim()||!validCustomerContact(d.pref,d.contact)||!state.bag.length){box.style.display="block";box.textContent="Enter your name, valid contact information for the selected method and at least one item.";return}
- const items=state.bag.map(i=>({id:i.p.id,name:i.p.name,color:i.color,qty:i.qty,estimatedUnitPrice:lineTotal(i.p,i.qty)/i.qty,estimatedLineTotal:lineTotal(i.p,i.qty)}));
+ const totals=bagLineTotals(state.bag);const items=state.bag.map((i,x)=>({id:i.p.id,name:i.p.name,color:i.color,qty:i.qty,estimatedUnitPrice:totals[x]/i.qty,estimatedLineTotal:totals[x]}));
  const lines=items.map(i=>i.qty+" x "+i.name+" ("+i.color+") - "+money(i.estimatedLineTotal));
  const fields={...d,item:lines.join("\n"),qty:items.reduce((n,i)=>n+i.qty,0),colors:items.map(i=>i.color).join(", "),budget:money(items.reduce((n,i)=>n+i.estimatedLineTotal,0)),items};
  const body="Name: "+d.name+"\nContact: "+d.contact+"\n\nItems:\n"+fields.item+"\n\nNotes: "+(d.notes||"-");
